@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>🎁 Secret Santa Online（私密抽）</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,"PingFang TC","Noto Sans TC",Arial;}
+    body{margin:0;background:linear-gradient(180deg,#fef2f2,#ecfdf5);color:#111;}
+    .wrap{max-width:980px;margin:0 auto;padding:18px;}
+    .card{background:#ffffffcc;backdrop-filter:blur(6px);border-radius:18px;padding:16px;
+      box-shadow:0 10px 30px rgba(0,0,0,.10);border:2px solid #166534;}
+    h1{margin:0 0 6px;font-size:22px;display:flex;gap:8px;align-items:center;color:#b91c1c;}
+    .muted{color:#065f46;font-size:13px;}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
+    input,textarea,select,button{font-size:14px;border-radius:12px;padding:10px 12px;border:1px solid #e5e7eb;background:#fff;}
+    textarea{width:100%;min-height:120px;resize:vertical;}
+    button{cursor:pointer;border:none;background:#111;color:#fff;padding:10px 14px;font-weight:900;}
+    button.secondary{background:#ecfdf5;color:#166534;border:1px solid #166534;}
+    button:disabled{opacity:.5;cursor:not-allowed;}
+    .divider{margin:14px 0;border-top:1px solid #eef1f8;}
+    .ok{color:#166534;font-weight:900;}
+    .err{color:#b91c1c;font-weight:900;}
+    .tag{font-size:12px;padding:5px 10px;border-radius:999px;background:#eef1f8;border:1px solid #e6e8ef;}
+    .tip{margin-top:10px;padding:10px 12px;border-radius:14px;background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;font-size:13px;font-weight:900;}
+
+    /* Snow overlay */
+    #snow{position:fixed;inset:0;pointer-events:none;z-index:50;overflow:hidden;}
+    .flake{position:absolute;top:-10vh;opacity:.9;animation:fall linear infinite;}
+    @keyframes fall{ to{transform:translateY(120vh) translateX(var(--drift));} }
+
+    /* Lucky draw box */
+    .boxWrap{margin-top:12px;display:flex;gap:14px;flex-wrap:wrap;align-items:stretch;}
+    .drawBox{
+      flex:1; min-width:320px;
+      padding:14px;border-radius:18px;border:2px solid #166534;background:#ecfdf5;
+      box-shadow:0 10px 30px rgba(0,0,0,.08);
+    }
+    .boxTop{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+    .boxTitle{font-weight:1000;display:flex;align-items:center;gap:8px;}
+    .counter{font-weight:1000;color:#065f46;}
+    .poolStage{
+      position:relative;
+      height:220px;
+      border-radius:16px;
+      background:
+        radial-gradient(circle at 30% 30%, rgba(250,204,21,.18), transparent 40%),
+        radial-gradient(circle at 70% 70%, rgba(239,68,68,.12), transparent 45%),
+        #ffffff;
+      border:2px dashed rgba(22,101,52,.35);
+      overflow:hidden;
+    }
+    .paper{
+      position:absolute;
+      padding:10px 12px;
+      border-radius:14px;
+      background:#fff;
+      border:1px solid #e6e8ef;
+      box-shadow:0 10px 22px rgba(0,0,0,.10);
+      font-weight:1000;
+      transform:rotate(var(--rot));
+      animation:floaty linear infinite;
+      user-select:none;
+    }
+    .paper small{display:block;font-size:11px;color:#6b7280;font-weight:900;margin-top:4px;}
+    @keyframes floaty{
+      0%{ transform:translate(var(--x0), var(--y0)) rotate(var(--rot)); }
+      100%{ transform:translate(var(--x1), var(--y1)) rotate(var(--rot)); }
+    }
+    .paper.picked{
+      z-index:20;
+      animation:none !important;
+      transition: transform .75s ease, opacity .75s ease, filter .75s ease;
+      filter: drop-shadow(0 20px 20px rgba(0,0,0,.25));
+    }
+
+    /* Pick animation overlay */
+    .pickOverlay{
+      position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+      background:rgba(0,0,0,.55);z-index:1000;padding:16px;
+    }
+    .pickCard{
+      width:min(520px,100%);
+      background:#fff;border-radius:22px;padding:16px;border:2px solid #166534;
+      box-shadow:0 20px 60px rgba(0,0,0,.35);
+      overflow:hidden; position:relative;
+    }
+    .pickCard::before{
+      content:"";position:absolute;inset:-35%;
+      background:radial-gradient(circle at 20% 20%, rgba(250,204,21,.20), transparent 45%),
+                 radial-gradient(circle at 70% 70%, rgba(239,68,68,.16), transparent 45%),
+                 radial-gradient(circle at 40% 85%, rgba(22,101,52,.14), transparent 45%);
+      transform:rotate(12deg);
+    }
+    .pickCard>*{position:relative;}
+    .pickTitle{font-weight:1000;font-size:18px;}
+    .pickPaper{
+      margin-top:12px;
+      padding:14px 16px;border-radius:18px;background:#fff;
+      border:1px solid #e6e8ef;
+      box-shadow:0 14px 30px rgba(0,0,0,.12);
+      font-weight:1100;font-size:20px;
+      transform:translateY(30px) scale(.96);
+      opacity:0;
+      animation:pickUp .75s ease-out forwards;
+    }
+    @keyframes pickUp{ to{ transform:translateY(0) scale(1); opacity:1; } }
+    .pickHint{margin-top:10px;color:#6b7280;font-size:12px;font-weight:900;}
+
+    /* Result modal */
+    .modalBackdrop{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:999;}
+    .modal{width:min(720px,100%);background:#fff;border-radius:22px;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.35);
+      border:2px solid #166534;position:relative;overflow:hidden;}
+    .modal::before{content:"";position:absolute;inset:-30%;
+      background:radial-gradient(circle at 20% 20%, rgba(250,204,21,.22), transparent 45%),
+                 radial-gradient(circle at 70% 70%, rgba(239,68,68,.18), transparent 45%),
+                 radial-gradient(circle at 40% 85%, rgba(22,101,52,.15), transparent 45%);
+      transform:rotate(10deg);}
+    .modal>*{position:relative;}
+    .big{font-size:22px;font-weight:1000;margin-top:10px;}
+    .to{font-size:30px;font-weight:1100;}
+    .hint{font-size:12px;color:#6b7280;margin-top:8px;font-weight:900;}
+
+    /* on9 mode */
+    body.on9 { background: linear-gradient(180deg,#fff7ed,#f0f9ff); }
+    body.on9 .card { border-color:#7c3aed; box-shadow:0 10px 40px rgba(124,58,237,.25); }
+    body.on9 h1 { color:#7c3aed; }
+    body.on9 .modal { border-color:#7c3aed; }
+    body.on9 #drawBtn { animation: wiggle .25s infinite alternate; }
+    @keyframes wiggle { from{transform:rotate(-2deg)} to{transform:rotate(2deg)} }
+  </style>
+</head>
+<body>
+  <div id="snow"></div>
+
+  <!-- tiny ding (placeholder) -->
+  <audio id="ding" preload="auto">
+    <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=" type="audio/wav">
+  </audio>
+
+  <div class="wrap">
+    <div class="card">
+      <h1>🎁 Secret Santa Online（私密抽）</h1>
+      <div class="muted">現場/在家同一房間碼一齊玩。每人只會見到自己結果；紙仔池同步減少。抽走紙仔 = 真結果（但一般人唔會見到名字）。</div>
+
+      <div class="divider"></div>
+
+      <div class="row">
+        <button id="createRoomBtn">➕ 開新房間（Host）</button>
+        <input id="joinCode" placeholder="輸入房間碼（例如 ABC123）" style="text-transform:uppercase;" />
+        <button class="secondary" id="joinBtn">加入房間</button>
+        <button class="secondary" id="modeBtn">😇 正常 Mode</button>
+      </div>
+
+      <div id="status" class="muted" style="margin-top:10px;">未連線。</div>
+
+      <div class="divider"></div>
+
+      <div id="hostUnlock" style="display:none;">
+        <div class="row">
+          <div class="tag">HOST</div>
+          <div class="muted">輸入 Host PIN 解鎖管理介面（其他人完全睇唔到）。</div>
+        </div>
+        <div class="row" style="margin-top:10px;">
+          <input id="hostPin2" placeholder="Host PIN" />
+          <button class="secondary" id="hostUnlockBtn">🔓 解鎖</button>
+        </div>
+        <div class="divider"></div>
+      </div>
+
+      <div id="hostPanel" style="display:none;">
+        <div class="row">
+          <div class="tag">HOST PANEL</div>
+          <div class="muted">貼名單→更新→開始。開始後名單唔可再改。</div>
+        </div>
+        <textarea id="namesInput" placeholder="每行一個名"></textarea>
+        <div class="row" style="margin-top:10px;">
+          <button class="secondary" id="setNamesBtn">📥 更新名單</button>
+          <button id="startBtn">🎲 開始抽獎</button>
+          <button class="secondary" id="forceDrawBtn">⏱️ 幫未抽嘅人即刻抽晒</button>
+          <button class="secondary" id="reportBtn">📄 下載 Report CSV</button>
+          <button class="secondary" id="resetBtn">🔁 Reset（保留名單）</button>
+        </div>
+        <div class="divider"></div>
+      </div>
+
+      <div id="playerPanel" style="display:none;">
+        <div class="row">
+          <select id="selfSelect" style="min-width:240px;">
+            <option value="">（先揀你自己個名）</option>
+          </select>
+          <button id="drawBtn" disabled>🎅 抽！</button>
+          <button class="secondary" id="revealModeBtn">🎩 真實抽獎：ON</button>
+          <button class="secondary" id="memeBtn">🧨 on9 梗語：OFF</button>
+        </div>
+        <div class="tip">🔒 私密：你抽到嘅結果只會顯示喺你自己個畫面。</div>
+      </div>
+
+      <div id="slipArea"></div>
+    </div>
+  </div>
+
+  <!-- pick overlay -->
+  <div class="pickOverlay" id="pickOverlay" aria-hidden="true">
+    <div class="pickCard">
+      <div class="pickTitle" id="pickTitle">🎅 你而家抽緊…</div>
+      <div class="pickPaper" id="pickPaper">🧾 抽起一張紙仔…</div>
+      <div class="pickHint" id="pickHint">（結果只會顯示喺你自己部機）</div>
+    </div>
+  </div>
+
+  <!-- result modal -->
+  <div class="modalBackdrop" id="modalBackdrop" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="row" style="justify-content:space-between;">
+        <span class="tag">🎁 你嘅結果（請保密）</span>
+        <span style="font-size:22px;">🔒</span>
+      </div>
+      <div class="big">你要買禮物俾：</div>
+      <div class="to" id="mTo">—</div>
+      <div class="hint" id="mHint">睇完就關返個視窗／交俾下一位（其他人係睇唔到你抽到咩）。</div>
+      <div class="row" style="margin-top:14px;">
+        <button class="secondary" id="closeModalBtn">✅ 我睇完</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const socket = io();
+
+    let currentCode = null;
+    let latestState = null;
+    let hostAuthed = false;
+
+    let on9 = false;
+    let revealMode = true;   // 真實抽獎（抽紙仔 overlay + 抽走動畫）
+    let on9Meme = false;     // 梗語
+    let isPicking = false;
+    let pendingState = null;
+
+    function poolShowNames(){
+      // 只有 Host 解鎖後先見到紙仔名字（避免洩漏「抽走=真結果」）
+      return hostAuthed;
+    }
+
+    function setStatus(msg, type="muted"){
+      const el = $("status");
+      el.className = type === "err" ? "err" : (type === "ok" ? "ok" : "muted");
+      el.textContent = msg;
+    }
+
+    function renderSlipPool(slipPool){
+      const n = (slipPool || []).length;
+      $("slipArea").innerHTML = `
+        <div class="boxWrap">
+          <div class="drawBox">
+            <div class="boxTop">
+              <div class="boxTitle">🎁 抽獎盒（紙仔池）</div>
+              <div class="counter">剩餘：${n}</div>
+            </div>
+            <div class="poolStage" id="poolStage"></div>
+            <div class="tip" style="margin-top:10px;">抽完後紙仔會消失；結果只會喺你自己部機出現。</div>
+          </div>
+        </div>
+      `;
+
+      const stage = $("poolStage");
+      const W = stage.clientWidth || 420;
+      const H = stage.clientHeight || 220;
+
+      (slipPool || []).forEach((name) => {
+        const p = document.createElement("div");
+        p.className = "paper";
+        p.dataset.name = name; // ⭐ 用嚟「抽走=真結果」
+
+        p.innerHTML = poolShowNames()
+          ? `🧾 ${name}<small>未被抽中</small>`
+          : `🧾 紙仔<small>未被抽中</small>`;
+
+        const x0 = Math.random() * (W - 140);
+        const y0 = Math.random() * (H - 60);
+        const x1 = Math.random() * (W - 140);
+        const y1 = Math.random() * (H - 60);
+        const rot = (-6 + Math.random()*12).toFixed(1) + "deg";
+        const dur = (6 + Math.random()*8).toFixed(2) + "s";
+        const delay = (-Math.random()*6).toFixed(2) + "s";
+
+        p.style.setProperty("--x0", x0 + "px");
+        p.style.setProperty("--y0", y0 + "px");
+        p.style.setProperty("--x1", x1 + "px");
+        p.style.setProperty("--y1", y1 + "px");
+        p.style.setProperty("--rot", rot);
+        p.style.animationDuration = dur;
+        p.style.animationDelay = delay;
+
+        stage.appendChild(p);
+      });
+    }
+
+    function refreshSelect(state){
+      const sel = $("selfSelect");
+      const prev = sel.value;
+      sel.innerHTML = `<option value="">（先揀你自己個名）</option>`;
+      const locked = new Set(state.lockedGivers || []);
+      (state.names || []).forEach(n => {
+        if (!locked.has(n)) {
+          const opt = document.createElement("option");
+          opt.value = n;
+          opt.textContent = n;
+          sel.appendChild(opt);
+        }
+      });
+      if (prev && Array.from(sel.options).some(o=>o.value===prev)) sel.value = prev;
+      $("drawBtn").disabled = (sel.value === "" || !state.started);
+    }
+
+    function showModal(to){
+      $("mTo").textContent = to;
+      $("mHint").textContent = on9Meme
+        ? "🤫 講出嚟你就要請飲嘢。睇完收埋，交畀下一位。"
+        : "睇完就關返個視窗／交俾下一位（其他人係睇唔到你抽到咩）。";
+      $("modalBackdrop").style.display = "flex";
+      $("modalBackdrop").setAttribute("aria-hidden", "false");
+    }
+    function hideModal(){
+      $("modalBackdrop").style.display = "none";
+      $("modalBackdrop").setAttribute("aria-hidden", "true");
+      $("mTo").textContent = "—";
+      hidePickOverlay();
+      isPicking = false;
+    }
+
+    function showPickOverlay(me){
+      $("pickTitle").textContent = on9Meme
+        ? `🤡 ${me} 上台抽緊…唔好偷睇啊喂！`
+        : `🎅 ${me} 上台抽緊…`;
+      $("pickPaper").textContent = on9Meme ? "🧾 抽起一張（命運）紙仔…" : "🧾 抽起一張紙仔…";
+      $("pickHint").textContent = on9Meme
+        ? "（如果你出聲講出嚟，你就要請飲嘢）"
+        : "（結果只會顯示喺你自己部機）";
+      $("pickOverlay").style.display = "flex";
+      $("pickOverlay").setAttribute("aria-hidden","false");
+    }
+    function hidePickOverlay(){
+      $("pickOverlay").style.display = "none";
+      $("pickOverlay").setAttribute("aria-hidden","true");
+    }
+
+    function pickOutPaperByName(targetName){
+      const stage = $("poolStage");
+      if (!stage) return false;
+      const papers = Array.from(stage.querySelectorAll(".paper"));
+      const picked = papers.find(p => p.dataset.name === targetName);
+      if (!picked) return false;
+
+      picked.classList.add("picked");
+      const rot = (-15 + Math.random()*30).toFixed(1);
+      const lift = (-240 - Math.random()*140).toFixed(0);
+      const drift = (-90 + Math.random()*180).toFixed(0);
+
+      picked.style.transform = `translate(${drift}px, ${lift}px) rotate(${rot}deg) scale(1.06)`;
+      picked.style.opacity = "0";
+
+      setTimeout(() => { try { picked.remove(); } catch(e){} }, 780);
+      return true;
+    }
+
+    // snow
+    (function startSnow(){
+      const box = $("snow");
+      if(!box) return;
+      const N = 32;
+      for(let i=0;i<N;i++){
+        const f = document.createElement("div");
+        f.className = "flake";
+        f.textContent = Math.random() > .5 ? "❄️" : "✨";
+        const left = Math.random()*100;
+        const dur = 6 + Math.random()*8;
+        const delay = -Math.random()*dur;
+        const size = 14 + Math.random()*14;
+        const drift = (-30 + Math.random()*60) + "px";
+        f.style.left = left + "vw";
+        f.style.fontSize = size + "px";
+        f.style.setProperty("--drift", drift);
+        f.style.animationDuration = dur + "s";
+        f.style.animationDelay = delay + "s";
+        box.appendChild(f);
+      }
+    })();
+
+    socket.on("connect", () => setStatus("✅ 已連線。", "ok"));
+    socket.on("err", ({msg}) => { isPicking = false; setStatus(msg || "出錯。", "err"); });
+    socket.on("ok", ({msg}) => setStatus(msg || "OK", "ok"));
+
+    socket.on("room:created", ({code}) => {
+      currentCode = code;
+      $("joinCode").value = code;
+      setStatus("✅ 已開房間：" + code + "（把房間碼發俾同事）", "ok");
+      socket.emit("room:join", { code });
+    });
+
+    socket.on("room:state", ({code, state}) => {
+      // 若正抽緊：暫存，等抽走/揭曉流程完先套用（唔會蓋住動畫）
+      if (isPicking) { pendingState = { code, state }; return; }
+
+      currentCode = code;
+      latestState = state;
+
+      $("playerPanel").style.display = "block";
+      $("hostUnlock").style.display = "block";
+      $("hostPanel").style.display = hostAuthed ? "block" : "none";
+
+      renderSlipPool(state.slipPool || []);
+      refreshSelect(state);
+
+      if (!state.started) setStatus("房間 " + code + "：未開始（等 Host 開始）。", "muted");
+      else setStatus("房間 " + code + "：已開始。揀你個名再按「抽！」", "ok");
+
+      $("startBtn").disabled = !!state.started;
+      $("setNamesBtn").disabled = !!state.started;
+      $("forceDrawBtn").disabled = !state.started;
+      $("drawBtn").disabled = ($("selfSelect").value === "" || !state.started);
+
+      // host 解鎖後，如果 textarea 空就同步入去
+      if (hostAuthed && $("namesInput").value.trim()==="" && (state.names||[]).length) {
+        $("namesInput").value = (state.names||[]).join("\n");
+      }
+    });
+
+    socket.on("host:authed", ({ ok }) => {
+      hostAuthed = !!ok;
+      $("hostPanel").style.display = hostAuthed ? "block" : "none";
+      setStatus(hostAuthed ? "✅ Host 已解鎖。" : "❌ Host PIN 錯。", hostAuthed ? "ok" : "err");
+
+      // 解鎖後重繪一次（Host 會見到紙仔名字）
+      if (latestState) renderSlipPool(latestState.slipPool || []);
+    });
+
+    socket.on("draw:result", ({ to }) => {
+      const a = $("ding");
+      if (a) { a.currentTime = 0; a.play().catch(()=>{}); }
+
+      if (revealMode) {
+        // 抽走 = 真結果（只係你呢部機，其他人唔會知抽走邊個名）
+        pickOutPaperByName(to);
+      }
+
+      const finish = () => {
+        hidePickOverlay();
+        showModal(to);
+
+        // 動畫完，套用暫存 state（同步池）
+        isPicking = false;
+        if (pendingState) {
+          const { code, state } = pendingState;
+          pendingState = null;
+          currentCode = code;
+          latestState = state;
+          renderSlipPool(state.slipPool || []);
+          refreshSelect(state);
+          $("drawBtn").disabled = ($("selfSelect").value === "" || !state.started);
+        }
+      };
+
+      if (revealMode) setTimeout(finish, 1200);
+      else finish();
+    });
+
+    // Buttons
+    $("createRoomBtn").addEventListener("click", () => {
+      const pin = prompt("設定 Host PIN（建議一定設；留空=唔設）") || "";
+      socket.emit("room:create", { hostPin: pin.trim() || null });
+    });
+
+    $("joinBtn").addEventListener("click", () => {
+      const code = ($("joinCode").value || "").toUpperCase().trim();
+      if (!code) return setStatus("請輸入房間碼。", "err");
+      socket.emit("room:join", { code });
+    });
+
+    $("modeBtn").addEventListener("click", () => {
+      on9 = !on9;
+      document.body.classList.toggle("on9", on9);
+      $("modeBtn").textContent = on9 ? "🤡 on9 Mode" : "😇 正常 Mode";
+    });
+
+    $("revealModeBtn").addEventListener("click", () => {
+      revealMode = !revealMode;
+      $("revealModeBtn").textContent = revealMode ? "🎩 真實抽獎：ON" : "🎩 真實抽獎：OFF";
+    });
+
+    $("memeBtn").addEventListener("click", () => {
+      on9Meme = !on9Meme;
+      $("memeBtn").textContent = on9Meme ? "🧨 on9 梗語：ON" : "🧨 on9 梗語：OFF";
+    });
+
+    $("hostUnlockBtn").addEventListener("click", () => {
+      const code = currentCode;
+      if (!code) return setStatus("未加入房間。", "err");
+      socket.emit("host:auth", { code, hostPin: $("hostPin2").value.trim() || "" });
+    });
+
+    $("setNamesBtn").addEventListener("click", () => {
+      const code = currentCode;
+      if (!code) return setStatus("未加入房間。", "err");
+      const names = ($("namesInput").value || "").split(/\n|,/).map(s=>s.trim()).filter(Boolean);
+      socket.emit("host:setNames", { code, hostPin: $("hostPin2").value.trim() || "", names });
+    });
+
+    $("startBtn").addEventListener("click", () => {
+      const code = currentCode;
+      if (!code) return setStatus("未加入房間。", "err");
+      socket.emit("host:start", { code, hostPin: $("hostPin2").value.trim() || "" });
+    });
+
+    $("forceDrawBtn").addEventListener("click", () => {
+      const code = currentCode;
+      if (!code) return setStatus("未加入房間。", "err");
+      socket.emit("host:forceDrawRemaining", { code, hostPin: $("hostPin2").value.trim() || "" });
+    });
+
+    $("reportBtn").addEventListener("click", () => {
+      const code = currentCode;
+      if (!code) return setStatus("未加入房間。", "err");
+      const pin = $("hostPin2").value.trim() || "";
+      window.location.href = `/report?code=${encodeURIComponent(code)}&pin=${encodeURIComponent(pin)}`;
+    });
+
+    $("resetBtn").addEventListener("click", () => {
+      const code = currentCode;
+      if (!code) return setStatus("未加入房間。", "err");
+      socket.emit("host:reset", { code, hostPin: $("hostPin2").value.trim() || "" });
+    });
+
+    $("selfSelect").addEventListener("change", () => {
+      if (!latestState) return;
+      $("drawBtn").disabled = ($("selfSelect").value === "" || !latestState.started);
+    });
+
+    $("drawBtn").addEventListener("click", () => {
+      const code = currentCode;
+      const me = $("selfSelect").value;
+      if (!code) return setStatus("未加入房間。", "err");
+      if (!me) return setStatus("請先揀自己個名。", "err");
+
+      // prevent double click
+      $("drawBtn").disabled = true;
+
+      if (revealMode) showPickOverlay(me);
+
+      isPicking = true;
+      pendingState = null;
+
+      socket.emit("draw", { code, me });
+    });
+
+    $("closeModalBtn").addEventListener("click", hideModal);
+  </script>
+</body>
+</html>
